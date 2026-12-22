@@ -2,20 +2,20 @@
 name: Build BtechHub APK
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -29,110 +29,35 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Check Source File
+      - name: Verify project files
         run: |
-          if [ ! -f vidyagrid.jsx ]; then
-            echo "Original vidyagrid.jsx file is missing."
-            echo "Upload the original JSX file to repository root."
-            exit 1
-          fi
+          test -f package.json
+          test -f src/App.jsx
+          test -f src/main.jsx
+          test -f capacitor.config.json
 
-      - name: Create BtechHub Project
-        run: |
-          mkdir -p src
-          cp vidyagrid.jsx src/App.jsx
-
-          cat > package.json <<'EOF'
-          {
-            "name": "btechhub",
-            "version": "1.0.0",
-            "private": true,
-            "type": "module",
-            "scripts": {
-              "build": "vite build"
-            },
-            "dependencies": {
-              "@capacitor/android": "latest",
-              "@capacitor/core": "latest",
-              "firebase": "latest",
-              "react": "latest",
-              "react-dom": "latest",
-              "lucide-react": "latest"
-            },
-            "devDependencies": {
-              "@capacitor/cli": "latest",
-              "@vitejs/plugin-react": "latest",
-              "vite": "latest"
-            }
-          }
-          EOF
-
-          cat > index.html <<'EOF'
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>BtechHub</title>
-          </head>
-          <body>
-            <div id="root"></div>
-            <script type="module" src="/src/main.jsx"></script>
-          </body>
-          </html>
-          EOF
-
-          cat > src/main.jsx <<'EOF'
-          import React from "react";
-          import ReactDOM from "react-dom/client";
-          import App from "./App.jsx";
-
-          ReactDOM.createRoot(document.getElementById("root")).render(
-            <React.StrictMode>
-              <App />
-            </React.StrictMode>
-          );
-          EOF
-
-          cat > vite.config.js <<'EOF'
-          import { defineConfig } from "vite";
-          import react from "@vitejs/plugin-react";
-
-          export default defineConfig({
-            plugins: [react()]
-          });
-          EOF
-
-          cat > capacitor.config.json <<'EOF'
-          {
-            "appId": "com.btechhub.app",
-            "appName": "BtechHub",
-            "webDir": "dist"
-          }
-          EOF
-
-      - name: Install Dependencies
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build Web Application
+      - name: Build web app
         run: npm run build
 
-      - name: Add Android Platform
+      - name: Add Android platform
         run: npx cap add android
 
-      - name: Sync Android Project
+      - name: Sync Android project
         run: npx cap sync android
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build BtechHub APK
+      - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload BtechHub APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BtechHub-APK
