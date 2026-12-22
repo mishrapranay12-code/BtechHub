@@ -2,10 +2,10 @@
 name: Build BtechHub APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,37 +29,18 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # Find original application file
-      - name: Find Application Source
-        id: source
-        shell: bash
+      - name: Check Source File
         run: |
-          echo "Repository files:"
-          find . -maxdepth 4 -type f \
-            -not -path './.git/*' | sort
-
-          SOURCE_FILE=$(find . -type f \
-            \( -iname '*.jsx' -o -iname '*.tsx' -o -iname '*.js' -o -iname '*.ts' \) \
-            -not -path './.git/*' \
-            -not -path './node_modules/*' \
-            -not -path './.github/*' \
-            | grep -Ei '/(vidyagrid|btechhub|app)([^/]*\.(jsx|tsx|js|ts))$' \
-            | head -n 1 || true)
-
-          if [ -z "$SOURCE_FILE" ]; then
-            echo "ERROR: Original React application file not found."
-            echo "Upload vidyagrid.jsx or BtechHub.jsx to repository root."
+          if [ ! -f vidyagrid.jsx ]; then
+            echo "Original vidyagrid.jsx file is missing."
+            echo "Upload the original JSX file to repository root."
             exit 1
           fi
 
-          echo "Source found: $SOURCE_FILE"
-          echo "source_file=$SOURCE_FILE" >> "$GITHUB_OUTPUT"
-
-      # Create React project
       - name: Create BtechHub Project
         run: |
           mkdir -p src
-          cp "${{ steps.source.outputs.source_file }}" src/App.jsx
+          cp vidyagrid.jsx src/App.jsx
 
           cat > package.json <<'EOF'
           {
@@ -139,7 +120,7 @@ jobs:
       - name: Add Android Platform
         run: npx cap add android
 
-      - name: Sync Android
+      - name: Sync Android Project
         run: npx cap sync android
 
       - name: Setup Gradle
