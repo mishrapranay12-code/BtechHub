@@ -1,0 +1,137 @@
+name: Build VidyaGrid APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js 24
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # 3. Setup Java
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # 4. Check source file
+      - name: Check Source File
+        run: |
+          if [ ! -f vidyagrid.jsx ]; then
+            echo "ERROR: vidyagrid.jsx not found in repository root"
+            exit 1
+          fi
+      # 5. Create React project
+      - name: Create React Project
+        run: |
+          mkdir -p src
+          cp vidyagrid.jsx src/App.jsx
+          cat > package.json <<'EOF'
+          {
+            "name": "vidyagrid",
+            "version": "1.0.0",
+            "private": true,
+            "type": "module",
+            "scripts": {
+              "build": "vite build"
+            },
+            "dependencies": {
+              "@capacitor/android": "latest",
+              "@capacitor/core": "latest",
+              "firebase": "latest",
+              "react": "latest",
+              "react-dom": "latest"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "latest",
+              "@vitejs/plugin-react": "latest",
+              "vite": "latest"
+            }
+          }
+          EOF
+          cat > index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <meta name="theme-color" content="#101827" />
+            <title>VidyaGrid</title>
+          </head>
+          <body>
+            <div id="root"></div>
+            <script type="module" src="/src/main.jsx"></script>
+          </body>
+          </html>
+          EOF
+          cat > src/main.jsx <<'EOF'
+          import React from "react";
+          import ReactDOM from "react-dom/client";
+          import App from "./App.jsx";
+          ReactDOM.createRoot(document.getElementById("root")).render(
+            <React.StrictMode>
+              <App />
+            </React.StrictMode>
+          );
+          EOF
+          cat > vite.config.js <<'EOF'
+          import { defineConfig } from "vite";
+          import react from "@vitejs/plugin-react";
+          export default defineConfig({
+            plugins: [react()]
+          });
+          EOF
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.vidyagrid.app",
+            "appName": "VidyaGrid",
+            "webDir": "dist"
+          }
+          EOF
+      # 6. Install dependencies
+      - name: Install Dependencies
+        run: npm install --no-audit --no-fund
+
+      # 7. Build React application
+      - name: Build React App
+        run: npm run build
+
+      # 8. Add Android platform
+      - name: Add Android Platform
+        run: npx cap add android
+
+      # 9. Sync Capacitor
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      # 10. Setup Gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 11. Build APK
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      # 12. Upload APK
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VidyaGrid-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
