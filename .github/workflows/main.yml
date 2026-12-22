@@ -3,7 +3,8 @@ name: Build BtechHub APK
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,56 +12,227 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build BtechHub APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      # 1. Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
+      # 3. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Verify project files
+      # 4. Extract uploaded ZIP files if present
+      - name: Extract Project ZIP
+        shell: bash
         run: |
-          test -f package.json
-          test -f src/App.jsx
-          test -f src/main.jsx
-          test -f capacitor.config.json
+          find . -type f -iname '*.zip' \
+            -not -path './.git/*' \
+            -print0 | while IFS= read -r -d '' file; do
+              echo "Extracting: $file"
+              mkdir -p extracted_project
+              unzip -oq "$file" -d extracted_project
+            done
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      # 5. Locate project and source file
+      - name: Locate BtechHub Project
+        id: locate
+        shell: bash
+        run: |
+          echo "Repository contents:"
+          find . -maxdepth 5 -type f \
+            -not -path './.git/*' | sort
 
-      - name: Build web app
-        run: npm run build
+          PROJECT_DIR=""
 
-      - name: Add Android platform
-        run: npx cap add android
+          while IFS= read -r file; do
+            DIR=$(dirname "$file")
 
-      - name: Sync Android project
-        run: npx cap sync android
+            if [ -f "$DIR/src/App.jsx" ]; then
+              PROJECT_DIR="$DIR"
+              break
+            fi
 
+            if [ -f "$DIR/App.jsx" ]; then
+              PROJECT_DIR="$DIR"
+              break
+            fi
+          done < <(find . -type f -name package.json \
+            -not -path './.git/*' \
+            -not -path './node_modules/*' | sort)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            SOURCE=$(find . -type f \
+              \( -iname 'vidyagrid*.jsx' \
+              -o -iname 'btechhub*.jsx' \
+              -o -iname 'App.jsx' \) \
+              -not -path './.git/*' \
+              -not -path './node_modules/*' \
+              | head -n 1)
+
+            if [ -z "$SOURCE" ]; then
+              echo "ERROR: Original JSX application not found."
+              exit 1
+            fi
+
+            mkdir -p src
+            cp "$SOURCE" src/App.jsx
+            PROJECT_DIR="."
+          fi
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      # 6. Prepare React and Capacitor files
+      - name: Prepare BtechHub Project
+        working-directory: .
+        run: |
+          PROJECT="${{ steps.locate.outputs.project_dir }}"
+          cd "$PROJECT"
+
+          mkdir -p src
+
+          if [ ! -f src/App.jsx ]; then
+            if [ -f App.jsx ]; then
+              cp App.jsx src/App.jsx
+            fi
+          fi
+
+          if [ ! -f src/main.jsx ]; then
+            cat > src/main.jsx <<'EOF'
+          import React from "react";
+          import ReactDOM from "react-dom/client";
+          import App from "./App.jsx";
+
+          ReactDOM.createRoot(document.getElementById("root")).render(
+            <React.StrictMode>
+              <App />
+            </React.StrictMode>
+          );
+          EOF
+          fi
+
+          if [ ! -f package.json ]; then
+            cat > package.json <<'EOF'
+          {
+            "name": "btechhub",
+            "version": "1.0.0",
+            "private": true,
+            "type": "module",
+            "scripts": {
+              "build": "vite build"
+            },
+            "dependencies": {
+              "@capacitor/android": "latest",
+              "@capacitor/core": "latest",
+              "firebase": "latest",
+              "react": "latest",
+              "react-dom": "latest",
+              "lucide-react": "latest"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "latest",
+              "@vitejs/plugin-react": "latest",
+              "vite": "latest"
+            }
+          }
+          EOF
+          fi
+
+          if [ ! -f index.html ]; then
+            cat > index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>BtechHub</title>
+          </head>
+          <body>
+            <div id="root"></div>
+            <script type="module" src="/src/main.jsx"></script>
+          </body>
+          </html>
+          EOF
+          fi
+
+          if [ ! -f vite.config.js ]; then
+            cat > vite.config.js <<'EOF'
+          import { defineConfig } from "vite";
+          import react from "@vitejs/plugin-react";
+
+          export default defineConfig({
+            plugins: [react()]
+          });
+          EOF
+          fi
+
+          if [ ! -f capacitor.config.json ]; then
+            cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.btechhub.app",
+            "appName": "BtechHub",
+            "webDir": "dist"
+          }
+          EOF
+          fi
+
+          echo "Project files prepared."
+          ls -la
+
+      # 7. Install dependencies
+      - name: Install Dependencies
+        working-directory: .
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          npm install --no-audit --no-fund
+          npm install lucide-react firebase
+
+      # 8. Build web application
+      - name: Build Web Application
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          npm run build
+
+      # 9. Setup Android platform
+      - name: Add Android Platform
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          npx cap add android
+
+      # 10. Sync Android
+      - name: Sync Android Project
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          npx cap sync android
+
+      # 11. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        working-directory: android
+      # 12. Build APK
+      - name: Build Android APK
         run: |
+          cd "${{ steps.locate.outputs.project_dir }}/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      # 13. Upload APK
+      - name: Upload BtechHub APK
         uses: actions/upload-artifact@v4
         with:
           name: BtechHub-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.locate.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
