@@ -1,65 +1,51 @@
 
-name: Build BTechHub APK
+name: Build BtechHub APK
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
+      # 1. Checkout GitHub repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js 24
+      # 2. Install Node.js 24
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      # 3. Setup Java
+      # 3. Install Java 21
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # 4. Automatically detect JSX source file
-      - name: Check Source File
+      # 4. Verify application source
+      - name: Verify Source File
         run: |
-          SOURCE_FILE=""
-
-          for file in BTechHub.jsx btechhub.jsx vidyagrid.jsx VidyaGrid.jsx; do
-            if [ -f "$file" ]; then
-              SOURCE_FILE="$file"
-              break
-            fi
-          done
-
-          if [ -z "$SOURCE_FILE" ]; then
-            SOURCE_FILE=$(find . -maxdepth 1 -type f -iname '*.jsx' -print -quit)
-          fi
-
-          if [ -z "$SOURCE_FILE" ]; then
-            echo "ERROR: No JSX source file found in repository root."
-            echo "Available files:"
-            ls -la
+          if [ ! -f vidyagrid.jsx ]; then
+            echo "ERROR: vidyagrid.jsx not found in repository root."
             exit 1
           fi
 
-          echo "Found source file: $SOURCE_FILE"
-          echo "SOURCE_FILE=$SOURCE_FILE" >> "$GITHUB_ENV"
-
       # 5. Create React project
-      - name: Create React Project
+      - name: Create BtechHub Project
         run: |
           mkdir -p src
-          cp "$SOURCE_FILE" src/App.jsx
+          cp vidyagrid.jsx src/App.jsx
 
           cat > package.json <<'EOF'
           {
@@ -88,16 +74,16 @@ jobs:
           cat > index.html <<'EOF'
           <!DOCTYPE html>
           <html lang="en">
-          <head>
-            <meta charset="UTF-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <meta name="theme-color" content="#101827" />
-            <title>BTechHub</title>
-          </head>
-          <body>
-            <div id="root"></div>
-            <script type="module" src="/src/main.jsx"></script>
-          </body>
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <meta name="theme-color" content="#101827" />
+              <title>BtechHub</title>
+            </head>
+            <body>
+              <div id="root"></div>
+              <script type="module" src="/src/main.jsx"></script>
+            </body>
           </html>
           EOF
 
@@ -125,42 +111,48 @@ jobs:
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.btechhub.app",
-            "appName": "BTechHub",
+            "appName": "BtechHub",
             "webDir": "dist"
           }
           EOF
 
-      # 6. Install dependencies
+      # 6. Install project dependencies
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
 
       # 7. Build React application
-      - name: Build React App
+      - name: Build Web Application
         run: npm run build
 
-      # 8. Add Android platform
+      # 8. Create Android project if not already present
       - name: Add Android Platform
-        run: npx cap add android
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          else
+            echo "Android project already exists."
+          fi
 
       # 9. Sync Capacitor
-      - name: Sync Capacitor
+      - name: Sync Android Project
         run: npx cap sync android
 
       # 10. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 11. Build APK
-      - name: Build APK
+      # 11. Generate APK
+      - name: Build BtechHub APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
       # 12. Upload APK
-      - name: Upload APK
+      - name: Upload BtechHub APK
         uses: actions/upload-artifact@v4
         with:
-          name: BTechHub-APK
+          name: BtechHub-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
