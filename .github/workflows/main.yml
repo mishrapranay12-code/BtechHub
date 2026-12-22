@@ -12,59 +12,54 @@ permissions:
 
 jobs:
   build:
-    name: Build BtechHub Android APK
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      # 3. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # 4. Automatically find original JSX file
+      # Find original application file
       - name: Find Application Source
         id: source
         shell: bash
         run: |
-          SOURCE_FILE=""
+          echo "Repository files:"
+          find . -maxdepth 4 -type f \
+            -not -path './.git/*' | sort
 
           SOURCE_FILE=$(find . -type f \
-            \( -iname 'vidyagrid*.jsx' -o -iname 'btechhub*.jsx' \) \
+            \( -iname '*.jsx' -o -iname '*.tsx' -o -iname '*.js' -o -iname '*.ts' \) \
             -not -path './.git/*' \
-            -not -path './node_modules/*' | sort | head -n 1)
+            -not -path './node_modules/*' \
+            -not -path './.github/*' \
+            | grep -Ei '/(vidyagrid|btechhub|app)([^/]*\.(jsx|tsx|js|ts))$' \
+            | head -n 1 || true)
 
           if [ -z "$SOURCE_FILE" ]; then
-            SOURCE_FILE=$(find . -maxdepth 1 -type f \
-              -iname '*.jsx' | sort | head -n 1)
-          fi
-
-          if [ -z "$SOURCE_FILE" ]; then
-            echo "ERROR: No JSX source file found."
-            echo "Please upload your original JSX file to repository."
+            echo "ERROR: Original React application file not found."
+            echo "Upload vidyagrid.jsx or BtechHub.jsx to repository root."
             exit 1
           fi
 
-          echo "Found source: $SOURCE_FILE"
+          echo "Source found: $SOURCE_FILE"
           echo "source_file=$SOURCE_FILE" >> "$GITHUB_OUTPUT"
 
-      # 5. Create BtechHub React project
+      # Create React project
       - name: Create BtechHub Project
         run: |
           mkdir -p src
-          cp "${{ steps.source.outputs.source_file }}" /tmp/btechhub-source.jsx
-          cp /tmp/btechhub-source.jsx src/App.jsx
+          cp "${{ steps.source.outputs.source_file }}" src/App.jsx
 
           cat > package.json <<'EOF'
           {
@@ -95,9 +90,8 @@ jobs:
           <!DOCTYPE html>
           <html lang="en">
           <head>
-            <meta charset="UTF-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <meta name="theme-color" content="#101827" />
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>BtechHub</title>
           </head>
           <body>
@@ -136,34 +130,27 @@ jobs:
           }
           EOF
 
-      # 6. Install dependencies
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
 
-      # 7. Build React application
       - name: Build Web Application
         run: npm run build
 
-      # 8. Add Android platform
       - name: Add Android Platform
         run: npx cap add android
 
-      # 9. Sync Capacitor
-      - name: Sync Android Project
+      - name: Sync Android
         run: npx cap sync android
 
-      # 10. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 11. Build APK
       - name: Build BtechHub APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      # 12. Upload APK
       - name: Upload BtechHub APK
         uses: actions/upload-artifact@v4
         with:
