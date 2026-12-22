@@ -1,4 +1,5 @@
-name: Build VidyaGrid APK
+
+name: Build BTechHub APK
 
 on:
   workflow_dispatch:
@@ -35,14 +36,16 @@ jobs:
             echo "ERROR: vidyagrid.jsx not found in repository root"
             exit 1
           fi
+
       # 5. Create React project
       - name: Create React Project
         run: |
           mkdir -p src
           cp vidyagrid.jsx src/App.jsx
+
           cat > package.json <<'EOF'
           {
-            "name": "vidyagrid",
+            "name": "btechhub",
             "version": "1.0.0",
             "private": true,
             "type": "module",
@@ -63,6 +66,7 @@ jobs:
             }
           }
           EOF
+
           cat > index.html <<'EOF'
           <!DOCTYPE html>
           <html lang="en">
@@ -70,7 +74,7 @@ jobs:
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
             <meta name="theme-color" content="#101827" />
-            <title>VidyaGrid</title>
+            <title>BTechHub</title>
           </head>
           <body>
             <div id="root"></div>
@@ -78,30 +82,36 @@ jobs:
           </body>
           </html>
           EOF
+
           cat > src/main.jsx <<'EOF'
           import React from "react";
           import ReactDOM from "react-dom/client";
           import App from "./App.jsx";
+
           ReactDOM.createRoot(document.getElementById("root")).render(
             <React.StrictMode>
               <App />
             </React.StrictMode>
           );
           EOF
+
           cat > vite.config.js <<'EOF'
           import { defineConfig } from "vite";
           import react from "@vitejs/plugin-react";
+
           export default defineConfig({
             plugins: [react()]
           });
           EOF
+
           cat > capacitor.config.json <<'EOF'
           {
-            "appId": "com.vidyagrid.app",
-            "appName": "VidyaGrid",
+            "appId": "com.btechhub.app",
+            "appName": "BTechHub",
             "webDir": "dist"
           }
           EOF
+
       # 6. Install dependencies
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
@@ -128,10 +138,11 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+
       # 12. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: VidyaGrid-APK
+          name: BTechHub-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
